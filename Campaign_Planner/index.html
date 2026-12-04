@@ -350,14 +350,16 @@ function loadAll() {
     .then(function (rows) {
       BYAD = {}; (rows || []).forEach(function (r) { (BYAD[r.ad_id] = BYAD[r.ad_id] || []).push(r); });
       document.querySelectorAll('form.fbk').forEach(function (f) {
-        var rs = BYAD[f.dataset.camp] || []; renderLog(f, rs); lockForm(f, rs.length > 0);
+        var rs = BYAD[f.dataset.camp] || []; renderLog(f, rs);
+        var needPick = f.querySelector('.likes.pick') && !rs.some(function (r) { return (r.answers || []).some(function (a) { return /Samples liked|Picked/.test(a.q); }); });
+        if (!f._editing) lockForm(f, rs.length > 0 && !needPick);
       });
       renderStatus();
     }).catch(function () {});
 }
 document.querySelectorAll('form.fbk').forEach(function (f) {
   var more = document.createElement('a'); more.className = 'more'; more.href = '#'; more.hidden = true; more.textContent = '✏️ Add another comment';
-  more.onclick = function (e) { e.preventDefault(); lockForm(f, false); f.c.value = ''; [].forEach.call(f.querySelectorAll('.q input'), function (i) { i.value = ''; }); f.c.focus(); };
+  more.onclick = function (e) { e.preventDefault(); f._editing = true; lockForm(f, false); f.c.value = ''; [].forEach.call(f.querySelectorAll('.q input'), function (i) { i.value = ''; }); f.c.focus(); };
   f.appendChild(more);
 });
 loadAll(); setInterval(loadAll, 30000);
@@ -374,7 +376,7 @@ function sendFb(ev, f) {
   btn.disabled = true; btn.textContent = 'Submitting…';
   fetch(CFG.url, { method: 'POST', headers: Object.assign({ Prefer: 'return=minimal' }, HDR),
     body: JSON.stringify({ page: CFG.page, ad_id: f.dataset.camp, title: f.dataset.title, decision: d, name: f.n.value.trim() || null, answers: answers, comment: f.c.value.trim() || null }) })
-    .then(function (r) { if (!r.ok) throw 0; ok.hidden = false; ok.textContent = '✅ Submitted. Alcor can see this on the portal now.'; btn.textContent = 'Submit comments'; return loadAll(); })
+    .then(function (r) { if (!r.ok) throw 0; ok.hidden = false; ok.textContent = '✅ Submitted. Alcor can see this on the portal now.'; btn.textContent = 'Submit comments'; f._editing = false; return loadAll(); })
     .catch(function () { btn.disabled = false; btn.textContent = 'Submit comments'; ok.hidden = false;
       var u = 'https://wa.me/?text=' + encodeURIComponent('Simcha Island ads – ' + f.dataset.title + '\nDecision: ' + (d || '—') + '\n' + answers.map(function (a) { return '• ' + a.q + ': ' + a.a; }).join('\n') + '\n' + f.c.value);
       ok.innerHTML = 'Could not save (network). <a class="wa" href="' + u + '" target="_blank" rel="noopener">Send on WhatsApp instead →</a>'; });
