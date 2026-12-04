@@ -72,7 +72,8 @@ footer{text-align:center;color:#8a8f99;font-size:12px;padding:24px 16px}
 
 .why{font-size:13px;color:#3d4554;background:#f6f3ee;border-radius:8px;padding:8px 10px;margin:10px 0 0}
 .form-d{margin:-4px 0 10px}.gblock{margin-bottom:16px}.ch h3{font-size:15px;margin:14px 0 6px;color:#1f2a44}
-.scroll{overflow-x:auto}.qs{background:#fff7e6;border:1px solid #f0c36d;border-radius:10px;padding:10px;margin:8px 0 10px}.stat{border-radius:12px;padding:10px 12px;margin:12px 0;font-size:14px;font-weight:600}.stat.ok{background:#eef8ef;color:#1e6b2f;border:1px solid #8fc79a}.stat.wait{background:#fff7e6;color:#8a5a00;border:1px solid #f0c36d}
+.scroll{overflow-x:auto}.qs{background:#fff7e6;border:1px solid #f0c36d;border-radius:10px;padding:10px;margin:8px 0 10px}.log .entry{background:#eef8ef;border:1px solid #8fc79a;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:13px}.log .eh{font-size:12px;color:#1e6b2f;margin-bottom:4px}.log ul{margin:4px 0;padding-left:18px}.log p{margin:4px 0 0}.dec{display:inline-block;border-radius:6px;padding:1px 6px;font-weight:700;color:#fff;margin-right:4px}.dec.ok{background:#1e8a3a}.dec.no{background:#c0392b}.dec.ch{background:#c98a00}.dec.nd{background:#666}form.locked .chips,form.locked input[name=n],form.locked textarea,form.locked button[type=submit],form.locked .qs:not(.done){display:none}.more{display:block;text-align:center;font-weight:700;color:#1f2a44;padding:8px}
+.stat{border-radius:12px;padding:10px 12px;margin:12px 0;font-size:14px;font-weight:600}.stat.ok{background:#eef8ef;color:#1e6b2f;border:1px solid #8fc79a}.stat.wait{background:#fff7e6;color:#8a5a00;border:1px solid #f0c36d}
 .qs.done{background:#eef8ef;border-color:#8fc79a}.qs.done h5{color:#1e6b2f}.qs ul{margin:0 0 8px;padding-left:18px;font-size:13px}.qs p{font-size:13px;margin:6px 0 0}.qs .upd{background:#fff;border-radius:8px;padding:6px 8px}
 .qs h5{margin:0 0 8px;font-size:14px;color:#8a5a00}.q{display:block;margin:0 0 10px;font-size:13px;line-height:1.45}.q span{display:block;margin-bottom:4px}.q input{width:100%;box-sizing:border-box}
 .opt{display:flex;gap:10px;align-items:center;background:#1f2a44;color:#fff;border-radius:12px;padding:10px 12px;margin:22px 0 8px}.opt .ol{background:#c9a36a;color:#1f2a44;font-weight:800;border-radius:8px;padding:6px 10px;font-size:16px;white-space:nowrap}.opt b{display:block;font-size:18px}.opt small{opacity:.8;font-size:12px}
@@ -270,34 +271,56 @@ function route() {
 }
 window.addEventListener('hashchange', route); route();
 
-// Owner comments: saved on this phone, then sent (endpoint if configured, else WhatsApp)
-var CFG = window.PLANNER_CFG || { endpoint: '', key: '' };
-function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
-function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+// Owner comments: saved to the portal database, visible to everyone who opens the link
+var CFG = { url: 'https://zsmvewrwzhcybjdeeixw.supabase.co/rest/v1/planner_comments', key: 'sb_publishable_39ph2hlX_YwU9iVuE3nAYw_Wg7eik6j', page: 'simcha-dec26' };
+var HDR = { 'Content-Type': 'application/json', apikey: CFG.key, Authorization: 'Bearer ' + CFG.key };
+function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function when(t) { try { return new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }); } catch (e) { return t; } }
+function lockForm(f, on) {
+  [].forEach.call(f.querySelectorAll('input,textarea,button[type=submit]'), function (el) { el.disabled = on; });
+  f.classList.toggle('locked', on);
+  var more = f.querySelector('.more'); if (more) more.hidden = !on;
+}
+function renderLog(f, rows) {
+  var box = f.querySelector('.log');
+  if (!box) { box = document.createElement('div'); box.className = 'log'; f.insertBefore(box, f.querySelector('h4').nextSibling); }
+  if (!rows.length) { box.innerHTML = ''; return; }
+  box.innerHTML = rows.map(function (r) {
+    var badge = r.decision === 'Approved' ? 'ok' : r.decision === 'Not approved' ? 'no' : r.decision === 'Changes needed' ? 'ch' : 'nd';
+    var ans = r.answers && r.answers.length ? '<ul>' + r.answers.map(function (a) { return '<li><b>' + esc(a.q) + ':</b> ' + esc(a.a) + '</li>'; }).join('') + '</ul>' : '';
+    return '<div class="entry"><div class="eh"><span class="dec ' + badge + '">' + esc(r.decision || 'Comment') + '</span> ✅ Submitted by <b>' + esc(r.name || '—') + '</b> · ' + esc(when(r.created_at)) + '</div>' + ans + (r.comment ? '<p>' + esc(r.comment).replace(/\n/g, '<br>') + '</p>' : '') + '</div>';
+  }).join('');
+}
+var BYAD = {};
+function loadAll() {
+  return fetch(CFG.url + '?page=eq.' + CFG.page + '&select=*&order=created_at.asc', { headers: HDR })
+    .then(function (r) { return r.json(); })
+    .then(function (rows) {
+      BYAD = {}; (rows || []).forEach(function (r) { (BYAD[r.ad_id] = BYAD[r.ad_id] || []).push(r); });
+      document.querySelectorAll('form.fbk').forEach(function (f) {
+        var rs = BYAD[f.dataset.camp] || []; renderLog(f, rs); lockForm(f, rs.length > 0);
+      });
+    }).catch(function () {});
+}
 document.querySelectorAll('form.fbk').forEach(function (f) {
-  var k = 'simcha-planner-' + f.dataset.camp, saved = load(k);
-  if (saved) { try { var s = JSON.parse(saved); f.c.value = s.c || ''; f.n.value = s.n || ''; } catch (e) {} }
-  f.c.addEventListener('input', function () { store(k, JSON.stringify({ c: f.c.value, n: f.n.value })); });
+  var more = document.createElement('a'); more.className = 'more'; more.href = '#'; more.hidden = true; more.textContent = '✏️ Add another comment';
+  more.onclick = function (e) { e.preventDefault(); lockForm(f, false); f.c.value = ''; [].forEach.call(f.querySelectorAll('.q input'), function (i) { i.value = ''; }); f.c.focus(); };
+  f.appendChild(more);
 });
+loadAll(); setInterval(loadAll, 30000);
 function sendFb(ev, f) {
   ev.preventDefault();
-  var d = (f.querySelector('input[name=d]:checked') || {}).value || 'No decision';
-  var ans = [].map.call(f.querySelectorAll('.q input'), function (i) { return i.value.trim() ? '• ' + i.dataset.q + ': ' + i.value.trim() : ''; }).filter(Boolean).join('\n');
-  if (!ans && !f.c.value.trim() && d === 'No decision') { f.c.focus(); f.c.placeholder = 'Please answer a question or type a comment first'; return false; }
-  var msg = 'Simcha Island ads – owner comments\nCampaign: ' + f.dataset.title + '\nDecision: ' + d +
-            '\nFrom: ' + (f.n.value || '—') + '\n\n' + (ans ? 'Answers:\n' + ans + '\n\n' : '') + f.c.value + '\n\n' + location.href.split('#')[0] + '#' + f.closest('section').id;
-  var ok = f.querySelector('.ok'), btn = f.querySelector('button');
-  function done(t) { ok.hidden = false; ok.textContent = t; btn.textContent = 'Submit again'; }
-  function wa() { var u = 'https://wa.me/?text=' + encodeURIComponent(msg);
-    ok.hidden = false; ok.innerHTML = '✔ Saved on this phone. <a class="wa" href="' + u + '" target="_blank" rel="noopener">Send to Alcor on WhatsApp →</a><small>Choose the “Simcha Island + Alcor Getaways” group and tap Send.</small>';
-    btn.textContent = 'Update comments'; try { window.open(u, '_blank'); } catch (e) {} }
-  if (CFG.endpoint) {
-    fetch(CFG.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.key, Authorization: 'Bearer ' + CFG.key, Prefer: 'return=minimal' },
-      body: JSON.stringify({ campaign: f.dataset.title, ad_id: f.dataset.camp, name: f.n.value || null,
-        decision: d === 'Approved' ? 'approve' : d === 'Changes needed' ? 'change' : d === 'Not approved' ? 'reject' : null, comment: (ans ? ans + '\n\n' : '') + f.c.value }) })
-      .then(function (r) { if (!r.ok) throw 0; done('✔ Thank you! Your comments reached the Alcor team.'); })
-      .catch(wa);
-  } else wa();
+  var d = (f.querySelector('input[name=d]:checked') || {}).value || null;
+  var answers = [].map.call(f.querySelectorAll('.q input'), function (i) { return i.value.trim() ? { q: i.dataset.q, a: i.value.trim() } : null; }).filter(Boolean);
+  if (!answers.length && !f.c.value.trim() && !d) { f.c.focus(); f.c.placeholder = 'Please pick Approve / Changes / Reject or type a comment first'; return false; }
+  var ok = f.querySelector('.ok'), btn = f.querySelector('button[type=submit]');
+  btn.disabled = true; btn.textContent = 'Submitting…';
+  fetch(CFG.url, { method: 'POST', headers: Object.assign({ Prefer: 'return=minimal' }, HDR),
+    body: JSON.stringify({ page: CFG.page, ad_id: f.dataset.camp, title: f.dataset.title, decision: d, name: f.n.value.trim() || null, answers: answers, comment: f.c.value.trim() || null }) })
+    .then(function (r) { if (!r.ok) throw 0; ok.hidden = false; ok.textContent = '✅ Submitted. Alcor can see this on the portal now.'; btn.textContent = 'Submit comments'; return loadAll(); })
+    .catch(function () { btn.disabled = false; btn.textContent = 'Submit comments'; ok.hidden = false;
+      var u = 'https://wa.me/?text=' + encodeURIComponent('Simcha Island ads – ' + f.dataset.title + '\nDecision: ' + (d || '—') + '\n' + answers.map(function (a) { return '• ' + a.q + ': ' + a.a; }).join('\n') + '\n' + f.c.value);
+      ok.innerHTML = 'Could not save (network). <a class="wa" href="' + u + '" target="_blank" rel="noopener">Send on WhatsApp instead →</a>'; });
   return false;
 }
 </script></body></html>
